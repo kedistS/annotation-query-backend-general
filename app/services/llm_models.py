@@ -24,8 +24,27 @@ class GeminiModel(LLMInterface):
                 "topP": 1
             }
         }
-        response = requests.post(f"{self.api_url}?key={self.api_key}", headers=headers, json=data)
-        response.raise_for_status()
+        
+        import time
+        max_retries = 5
+        for attempt in range(max_retries):
+            try:
+                response = requests.post(f"{self.api_url}?key={self.api_key}", headers=headers, json=data)
+                
+                if response.status_code == 429:
+                    wait_time = (2 ** attempt) + 1
+                    print(f"Rate limited (429). Retrying in {wait_time}s... (Attempt {attempt + 1}/{max_retries})")
+                    time.sleep(wait_time)
+                    continue
+                
+                response.raise_for_status()
+                break
+            except requests.exceptions.RequestException as e:
+                if attempt == max_retries - 1:
+                    raise e
+                wait_time = (2 ** attempt) + 1
+                print(f"Request failed: {e}. Retrying in {wait_time}s... (Attempt {attempt + 1}/{max_retries})")
+                time.sleep(wait_time)
 
         content = response.json()['candidates'][0]['content']['parts'][0]['text']
 

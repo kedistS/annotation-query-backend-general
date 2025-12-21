@@ -162,6 +162,7 @@ def process_source_history():
                 "node_count": document["node_count"],
                 "edge_count": document["edge_count"],
                 "node_types": document["node_types"],
+                "job_id": document.get("job_id"),
                 "status": document["status"],
                 "created_at": document["created_at"].isoformat(),
                 "updated_at": document["updated_at"].isoformat(),
@@ -423,7 +424,8 @@ def load_data():
         databases = {
             "metta": lambda: MeTTa_Query_Generator(data_path),
             "cypher": lambda: CypherQueryGenerator(data_path),
-            "mork": lambda: MorkQueryGenerator(data_path)
+            "mork": lambda: MorkQueryGenerator(data_path),
+            "networkx": lambda: CypherQueryGenerator(data_path)  # Use Cypher as fallback or placeholder
         }
 
         db_instance = databases[type]()
