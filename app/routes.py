@@ -25,6 +25,7 @@ from app.workers.task_handler import get_annotation_redis
 from app.persistence import AnnotationStorageService
 from app.services.cypher_generator import CypherQueryGenerator
 from app.services.metta_generator import MeTTa_Query_Generator
+from app.services.mork_generator import MorkQueryGenerator
 from app import config
 import requests
 
@@ -42,18 +43,9 @@ EXP = os.getenv("REDIS_EXPIRATION", 3600)  # expiration time of redis cache
 CORS(app)
 
 
-
 @app.route("/schema", methods=["GET"])
 def get_schema():
     response = schema_by_source()
-    if isinstance(response, list):
-        response = {}
-        response["schema"] = schema_manager.schema
-    
-    if len(response['schema']['nodes']) == 0:
-        response = {}
-        response["schema"] = schema_manager.schema
-
     return Response(json.dumps(response, indent=4), mimetype='application/json')
 
 @socketio.on("connect")
@@ -142,7 +134,7 @@ def process_query():
 
         node_types = list(node_types)
 
-        return handle_client_request(query, requests, node_types)
+        return handle_client_request(query, requests, node_types, node_map)
     except Exception as e:
         logging.error(f"Error processing query: {e}")
         return jsonify({"error": (e)}), 500
@@ -170,6 +162,7 @@ def process_source_history():
                 "node_count": document["node_count"],
                 "edge_count": document["edge_count"],
                 "node_types": document["node_types"],
+                "job_id": document.get("job_id"),
                 "status": document["status"],
                 "created_at": document["created_at"].isoformat(),
                 "updated_at": document["updated_at"].isoformat(),
@@ -431,10 +424,12 @@ def load_data():
         databases = {
             "metta": lambda: MeTTa_Query_Generator(data_path),
             "cypher": lambda: CypherQueryGenerator(data_path),
-            # Add other database instances here
+            "mork": lambda: MorkQueryGenerator(data_path),
+            "networkx": lambda: CypherQueryGenerator(data_path)  # Use Cypher as fallback or placeholder
         }
 
         db_instance = databases[type]()
+        app.config["db_type"] = type
 
         if type == 'cypher':
             db_instance.set_tenant_id(folder_id)
@@ -479,7 +474,7 @@ def run_query_directly():
         logging.error(f"Error running query: {e}")
         return jsonify({"error": str(e)}), 500
 
-@app.route("/load-schema-external", methods=["GET"])
+@app.route("/load_schema", methods=["GET"])
 def get_neo4j_schema():
     try:
         data_path = "/"

@@ -10,8 +10,8 @@ class LLMInterface:
 class GeminiModel(LLMInterface):
     def __init__(self, api_key: str):
         self.api_key = api_key
-        self.api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
-    
+        self.api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+
     def generate(self, prompt: str) -> Dict[str, Any]:
         headers = {
             "Content-Type": "application/json"
@@ -24,11 +24,30 @@ class GeminiModel(LLMInterface):
                 "topP": 1
             }
         }
-        response = requests.post(f"{self.api_url}?key={self.api_key}", headers=headers, json=data)
-        response.raise_for_status()
+        
+        import time
+        max_retries = 5
+        for attempt in range(max_retries):
+            try:
+                response = requests.post(f"{self.api_url}?key={self.api_key}", headers=headers, json=data)
+                
+                if response.status_code == 429:
+                    wait_time = (2 ** attempt) + 1
+                    print(f"Rate limited (429). Retrying in {wait_time}s... (Attempt {attempt + 1}/{max_retries})")
+                    time.sleep(wait_time)
+                    continue
+                
+                response.raise_for_status()
+                break
+            except requests.exceptions.RequestException as e:
+                if attempt == max_retries - 1:
+                    raise e
+                wait_time = (2 ** attempt) + 1
+                print(f"Request failed: {e}. Retrying in {wait_time}s... (Attempt {attempt + 1}/{max_retries})")
+                time.sleep(wait_time)
 
         content = response.json()['candidates'][0]['content']['parts'][0]['text']
-    
+
         json_content = self._extract_json_from_codeblock(content)
         try:
             return json.loads(json_content)
@@ -50,7 +69,7 @@ class OpenAIModel(LLMInterface):
         self.api_key = api_key
         self.model_name = model_name
         openai.api_key = self.api_key
-    
+
     def generate(self, prompt: str) -> Dict[str, Any]:
         response = openai.chat.completions.create(
             model=self.model_name,
@@ -59,7 +78,7 @@ class OpenAIModel(LLMInterface):
             max_tokens=1000
         )
         content = response.choices[0].message.content
-        
+
         json_content = self._extract_json_from_codeblock(content)
         try:
             return json.loads(json_content)
