@@ -5,7 +5,8 @@ import logging
 
 load_dotenv()
 
-APP_PORT = int(os.getenv('APP_PORT', 8000))
+APP_PORT = int(os.getenv('APP_PORT', 8001))
+
 
 # Remove all existing handlers
 for handler in logging.root.handlers[:]:
